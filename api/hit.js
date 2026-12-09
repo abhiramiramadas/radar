@@ -1,6 +1,5 @@
 // Receives one page view from r.js, counts it, and pings my phone (ntfy) for a new visitor.
 import { hasRedis, pipeline } from "../lib/redis.js";
-import nodemailer from "nodemailer";
 
 const DAY_TTL = 60 * 60 * 24 * 400; // keep daily counters ~13 months
 const MAX_PINGS_PER_DAY = 200;
@@ -26,20 +25,7 @@ async function ntfy(text) {
     body: text,
   }).catch(() => {});
 }
-// Gmail (free): needs a Google App Password, not your normal password.
-async function gmail(text) {
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
-  if (!user || !pass) return;
-  const t = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
-  await t.sendMail({
-    from: `Radar <${user}>`,
-    to: process.env.NOTIFY_EMAIL || user,
-    subject: text.split("\n")[0],
-    text,
-  }).catch(() => {});
-}
-const notify = (text) => Promise.all([ntfy(text), gmail(text)]);
+const notify = (text) => ntfy(text);
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
