@@ -1,4 +1,4 @@
-// Receives one page view from r.js, counts it, and pings Telegram for a new visitor.
+// Receives one page view from r.js, counts it, and pings my phone (ntfy) for a new visitor.
 import { hasRedis, pipeline } from "../lib/redis.js";
 import nodemailer from "nodemailer";
 
@@ -14,26 +14,6 @@ const clean = (s, n = 80) => String(s || "").replace(/[^\w .:/@#?=&%+-]/g, "").s
 function readBody(req) {
   if (req.body && typeof req.body === "object") return req.body;
   try { return JSON.parse(req.body || "{}"); } catch { return {}; }
-}
-
-async function telegram(text) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chat = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chat) return;
-  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
-  }).catch(() => {});
-}
-
-// WhatsApp via CallMeBot (free, personal use): https://www.callmebot.com/blog/free-api-whatsapp-messages/
-async function whatsapp(text) {
-  const phone = process.env.WHATSAPP_PHONE;
-  const key = process.env.WHATSAPP_APIKEY;
-  if (!phone || !key) return;
-  const u = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(key)}`;
-  await fetch(u).catch(() => {});
 }
 
 // ntfy (free push to phone app, no account): https://ntfy.sh
@@ -59,7 +39,7 @@ async function gmail(text) {
     text,
   }).catch(() => {});
 }
-const notify = (text) => Promise.all([telegram(text), whatsapp(text), ntfy(text), gmail(text)]);
+const notify = (text) => Promise.all([ntfy(text), gmail(text)]);
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
