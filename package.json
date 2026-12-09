@@ -2,5 +2,8 @@
   "name": "radar",
   "private": true,
   "type": "module",
-  "description": "Tiny visit counter for my sites: ignores me, pings Telegram on new visitors."
+  "description": "Tiny visit counter for my sites: ignores me, pings Telegram on new visitors.",
+  "dependencies": {
+    "nodemailer": "^6.9.16"
+  }
 }
