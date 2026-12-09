@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>radar.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0f0f11;--card:#17171a;--ink:#efede8;--soft:#9b9892;--faint:#5c5955;--line:#26262a;--live:#3fbf74;--accent:#e0a43c}
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1000px;margin:0 auto;padding:28px 20px 60px}
+nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:36px}
+.logo{font-family:'Instrument Serif',serif;font-size:30px}.logo i{color:var(--live);font-style:normal}
+.muted{color:var(--soft);font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:28px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.stat span{display:block;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+.stat b{font-family:'Instrument Serif',serif;font-weight:400;font-size:44px;line-height:1.1}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-right:6px;animation:p 2s infinite}
+@keyframes p{50%{opacity:.35}}
+h2{font-family:'Instrument Serif',serif;font-weight:400;font-size:28px;margin:34px 0 12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+th:first-child,td:first-child{text-align:left}tr:last-child td{border-bottom:0}
+.wrap{overflow-x:auto;border-radius:16px}
+.spark{display:inline-flex;gap:2px;align-items:flex-end;height:22px;vertical-align:middle}
+.spark i{width:4px;background:var(--accent);border-radius:1px;opacity:.85}
+.feed{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.feed li{display:grid;grid-template-columns:110px 1fr auto;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line)}
+.feed li:last-child{border-bottom:0}.feed time{color:var(--faint);font-size:12px}
+.login{max-width:360px;margin:18vh auto;text-align:center}
+.login input{width:100%;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:12px 14px;border-radius:10px;font:inherit;margin:16px 0 10px}
+.login button,.btn{background:var(--ink);color:var(--bg);border:0;padding:11px 18px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.err{color:#ef6a5a;margin-top:10px}
+.setup{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;color:var(--soft);line-height:1.7}
+.setup b{color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <div class="login" id="login">
+    <div class="logo">radar<i>.</i></div>
+    <p class="muted">Who's visiting abhi's sites, without counting abhi.</p>
+    <input id="key" type="password" placeholder="Dashboard key" autocomplete="current-password">
+    <button id="go">Open</button>
+    <p class="err" id="err"></p>
+  </div>
+
+  <div id="app" hidden>
+    <nav><div class="logo">radar<i>.</i></div><span class="muted" id="upd"></span></nav>
+    <div class="grid">
+      <div class="stat"><span><i class="dot"></i>Online now</span><b id="online">0</b><div class="muted" id="onlineWhere"></div></div>
+      <div class="stat"><span>Visitors today</span><b id="today">0</b></div>
+      <div class="stat"><span>Last 7 days</span><b id="week">0</b></div>
+      <div class="stat"><span>Last 30 days</span><b id="month">0</b></div>
+    </div>
+    <h2>By site</h2>
+    <div class="wrap"><table id="sites"></table></div>
+    <h2>Latest visits</h2>
+    <ul class="feed" id="feed"></ul>
+    <p class="muted" style="margin-top:18px">Your own visits aren't counted on any site you've opened once with <b>?me</b> at the end of the address. Visitors are counted once per site per day.</p>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+const ago = (t) => { const m = Math.round((Date.now()-t)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'; };
+const flag = (c) => c && c.length===2 ? String.fromCodePoint(...[...c.toUpperCase()].map(x=>127397+x.charCodeAt())) : '';
+let key = store.get('radar_key') || '';
+
+async function load(){
+  const r = await fetch('/api/stats?key='+encodeURIComponent(key), {cache:'no-store'});
+  const j = await r.json().catch(()=>({error:'bad response'}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function render(d){
+  $('login').hidden = true; $('app').hidden = false;
+  $('upd').textContent = 'Updated ' + new Date(d.now).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+  const names = Object.keys(d.sites);
+  const sum = (from, to) => names.reduce((a,s)=>a+d.sites[s].daily.slice(from,to).reduce((x,y)=>x+y.visitors,0),0);
+  $('online').textContent = d.online.length;
+  $('onlineWhere').textContent = [...new Set(d.online)].join(', ');
+  $('today').textContent = sum(0,1); $('week').textContent = sum(0,7); $('month').textContent = sum(0,30);
+  const rows = names.map(s=>{ const x=d.sites[s], dl=x.daily;
+    const v=(a,b)=>dl.slice(a,b).reduce((p,q)=>p+q.visitors,0);
+    const max=Math.max(1,...dl.slice(0,14).map(q=>q.visitors));
+    const spark=dl.slice(0,14).reverse().map(q=>`<i style="height:${Math.max(2,q.visitors/max*22)}px"></i>`).join('');
+    const top=(o)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([k,n])=>`${k} ${n}`).join(', ')||'—';
+    return {s, html:`<tr><td><b>${s}</b>${d.online.includes(s)?' <i class="dot"></i>':''}</td><td>${v(0,1)}</td><td>${v(0,7)}</td><td>${v(0,30)}</td><td><span class="spark">${spark}</span></td><td>${top(x.referrers)}</td><td>${Object.keys(x.countries).map(flag).join(' ')||'—'}</td></tr>`, n:v(0,30)};
+  }).sort((a,b)=>b.n-a.n);
+  $('sites').innerHTML = `<thead><tr><th>Site</th><th>Today</th><th>7 days</th><th>30 days</th><th>14-day trend</th><th>Came from</th><th>Countries</th></tr></thead><tbody>${rows.map(r=>r.html).join('') || '<tr><td colspan="7">No visits yet.</td></tr>'}</tbody>`;
+  $('feed').innerHTML = d.recent.slice(0,40).map(v=>`<li><time>${ago(v.t)}</time><span><b>${v.site}</b> <span class="muted">${v.path}</span></span><span class="muted">${flag(v.country)} ${v.city||v.country||''} · ${v.device}${v.ref?' · via '+v.ref:''}</span></li>`).join('') || '<li><span class="muted">No visits yet.</span></li>';
+}
+async function tick(){ try { render(await load()); } catch(e){ $('app').hidden = true; $('login').hidden = false; $('err').textContent = e.message; } }
+$('go').onclick = () => { key = $('key').value.trim(); store.set('radar_key', key); tick(); };
+$('key').addEventListener('keydown', e => { if (e.key==='Enter') $('go').click(); });
+if (key) tick();
+setInterval(() => { if (key && !$('app').hidden) tick(); }, 30000);
+</script>
+</body>
+</html>

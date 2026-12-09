@@ -1,0 +1,89 @@
+// Receives one page view from r.js, counts it, and pings Telegram for a new visitor.
+import { hasRedis, pipeline } from "../lib/redis.js";
+
+const DAY_TTL = 60 * 60 * 24 * 400; // keep daily counters ~13 months
+const MAX_PINGS_PER_DAY = 40;
+const ONLINE_MS = 2 * 60 * 1000;
+
+const istDate = (d = new Date()) =>
+  new Date(d.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+
+const clean = (s, n = 80) => String(s || "").replace(/[^\w .:/@#?=&%+-]/g, "").slice(0, n);
+
+function readBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  try { return JSON.parse(req.body || "{}"); } catch { return {}; }
+}
+
+async function telegram(text) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chat = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chat) return;
+  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
+  }).catch(() => {});
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "POST") return res.status(405).end();
+  if (!hasRedis) return res.status(503).json({ error: "storage not connected yet" });
+
+  const b = readBody(req);
+  const site = clean(b.site, 40).toLowerCase();
+  const vid = clean(b.vid, 40);
+  if (!site || !vid) return res.status(400).end();
+
+  const ua = String(req.headers["user-agent"] || "");
+  if (/bot|crawl|spider|preview|headless|lighthouse|slurp|facebookexternalhit/i.test(ua)) {
+    return res.status(204).end();
+  }
+
+  const now = Date.now();
+  const day = istDate();
+  const country = clean(decodeURIComponent(req.headers["x-vercel-ip-country"] || ""), 4);
+  const city = clean(decodeURIComponent(req.headers["x-vercel-ip-city"] || ""), 40);
+  const path = clean(b.path, 80) || "/";
+  let ref = "";
+  try { ref = b.ref ? new URL(b.ref).hostname.replace(/^www\./, "") : ""; } catch {}
+  const device = /Mobi|Android|iPhone/i.test(ua) ? "mobile" : "desktop";
+  const beat = b.type === "beat";
+
+  const cmds = [
+    ["ZADD", "online", now, `${site}|${vid}`],
+    ["ZREMRANGEBYSCORE", "online", 0, now - ONLINE_MS],
+  ];
+  if (!beat) {
+    cmds.push(
+      ["SADD", `u:${day}:${site}`, vid],          // [2] 1 = first visit today on this site
+      ["EXPIRE", `u:${day}:${site}`, DAY_TTL],
+      ["INCR", `v:${day}:${site}`],
+      ["EXPIRE", `v:${day}:${site}`, DAY_TTL],
+      ["SADD", "sites", site],
+      ["SADD", `ever:${site}`, vid],              // [7] 1 = first visit ever on this site
+      ["LPUSH", "recent", JSON.stringify({ t: now, site, path, country, city, ref, device })],
+      ["LTRIM", "recent", 0, 299],
+    );
+    if (ref) cmds.push(["HINCRBY", `ref:${site}`, ref, 1]);
+    if (country) cmds.push(["HINCRBY", `geo:${site}`, country, 1]);
+  }
+
+  let out;
+  try { out = await pipeline(cmds); } catch (e) { return res.status(500).json({ error: e.message }); }
+
+  if (!beat && out[2] === 1) {
+    const pings = await pipeline([["INCR", `pings:${day}`], ["EXPIRE", `pings:${day}`, 172800]]).catch(() => [0]);
+    if (pings[0] <= MAX_PINGS_PER_DAY) {
+      const where = [city, country].filter(Boolean).join(", ") || "somewhere";
+      const fresh = out[7] === 1 ? "New visitor" : "Someone came back";
+      const via = ref ? ` · via ${ref}` : "";
+      await telegram(`👀 ${fresh} on ${site}\n${where} · ${device}${via}\npage: ${path}`);
+    }
+  }
+  return res.status(204).end();
+}
