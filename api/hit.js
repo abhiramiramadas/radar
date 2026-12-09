@@ -3,7 +3,8 @@ import { hasRedis, pipeline } from "../lib/redis.js";
 import nodemailer from "nodemailer";
 
 const DAY_TTL = 60 * 60 * 24 * 400; // keep daily counters ~13 months
-const MAX_PINGS_PER_DAY = 40;
+// Ping at 1, 5, 10, 25, 50, 100, then every 100 people per day.
+const isMilestone = (n) => [1, 5, 10, 25, 50].includes(n) || (n >= 100 && n % 100 === 0);
 const ONLINE_MS = 2 * 60 * 1000;
 
 const istDate = (d = new Date()) =>
@@ -112,12 +113,21 @@ export default async function handler(req, res) {
   try { out = await pipeline(cmds); } catch (e) { return res.status(500).json({ error: e.message }); }
 
   if (!beat && out[2] === 1) {
-    const pings = await pipeline([["INCR", `pings:${day}`], ["EXPIRE", `pings:${day}`, 172800]]).catch(() => [0]);
-    if (pings[0] <= MAX_PINGS_PER_DAY) {
-      const where = [city, country].filter(Boolean).join(", ") || "somewhere";
-      const fresh = out[7] === 1 ? "New visitor" : "Someone came back";
-      const via = ref ? ` · via ${ref}` : "";
-      await notify(`👀 ${fresh} on ${site}\n${where} · ${device}${via}\npage: ${path}`);
+    // Count distinct people today across all sites; ping only at milestones.
+    const r = await pipeline([
+      ["SADD", `all:${day}`, vid],
+      ["EXPIRE", `all:${day}`, DAY_TTL],
+      ["SCARD", `all:${day}`],
+    ]).catch(() => null);
+    const n = r ? r[2] : 0;
+    if (r && r[0] === 1 && isMilestone(n)) {
+      const first = await pipeline([["SET", `ms:${day}:${n}`, 1, "NX", "EX", 172800]]).catch(() => [null]);
+      if (first[0] === "OK") {
+        const where = [city, country].filter(Boolean).join(", ") || "somewhere";
+        const via = ref ? ` · via ${ref}` : "";
+        const head = n === 1 ? "👀 First visitor today" : `🎉 ${n} visitors today`;
+        await notify(`${head}\nlatest: ${site} · ${where} · ${device}${via}\nhttps://abhi-radar.vercel.app`);
+      }
     }
   }
   return res.status(204).end();
