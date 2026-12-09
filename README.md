@@ -14,6 +14,14 @@ A tiny, free visit counter for all my sites. It pings my phone whenever a real p
 - `api/hit.js` stores the counts in Upstash Redis and sends a ping the first time each person visits a site that day. Every ping says whether it's a new visitor or someone coming back, plus the city, device, referrer, page and the number of people today. There's a cap of 200 pings a day.
 - `api/stats.js` and `public/index.html` make up the private dashboard: online now, today / 7 / 30 day counts, a sparkline per site, top referrers and countries, and the latest visits.
 
+## Public visitor badge
+
+`api/badge.js` serves a [shields.io endpoint](https://shields.io/badges/endpoint-badge) with the number of distinct visitors to one site in the last 7 (or 30, with `&days=30`) days. Nothing else is exposed.
+
+```md
+![visitors](https://img.shields.io/endpoint?url=https%3A%2F%2Fabhi-radar.vercel.app%2Fapi%2Fbadge%3Fsite%3Dupstream)
+```
+
 ## Not counting myself
 
 Open any site once with `?me` at the end of the address, for example `https://koiportfolio.vercel.app/?me`. That browser is then ignored on that site. Do it on both laptop and phone. All GitHub Pages sites share one address (`abhiramiramadas.github.io`), so one `?me` there covers all of them. `?notme` undoes it.
