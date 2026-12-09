@@ -26,6 +26,17 @@ async function telegram(text) {
   }).catch(() => {});
 }
 
+// WhatsApp via CallMeBot (free, personal use): https://www.callmebot.com/blog/free-api-whatsapp-messages/
+async function whatsapp(text) {
+  const phone = process.env.WHATSAPP_PHONE;
+  const key = process.env.WHATSAPP_APIKEY;
+  if (!phone || !key) return;
+  const u = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(key)}`;
+  await fetch(u).catch(() => {});
+}
+
+const notify = (text) => Promise.all([telegram(text), whatsapp(text)]);
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -82,7 +93,7 @@ export default async function handler(req, res) {
       const where = [city, country].filter(Boolean).join(", ") || "somewhere";
       const fresh = out[7] === 1 ? "New visitor" : "Someone came back";
       const via = ref ? ` · via ${ref}` : "";
-      await telegram(`👀 ${fresh} on ${site}\n${where} · ${device}${via}\npage: ${path}`);
+      await notify(`👀 ${fresh} on ${site}\n${where} · ${device}${via}\npage: ${path}`);
     }
   }
   return res.status(204).end();
