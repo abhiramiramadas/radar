@@ -35,7 +35,17 @@ async function whatsapp(text) {
   await fetch(u).catch(() => {});
 }
 
-const notify = (text) => Promise.all([telegram(text), whatsapp(text)]);
+// ntfy (free push to phone app, no account): https://ntfy.sh
+async function ntfy(text) {
+  const topic = process.env.NTFY_TOPIC;
+  if (!topic) return;
+  await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+    method: "POST",
+    headers: { Title: "Someone's on your site", Tags: "eyes" },
+    body: text,
+  }).catch(() => {});
+}
+const notify = (text) => Promise.all([telegram(text), whatsapp(text), ntfy(text)]);
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
