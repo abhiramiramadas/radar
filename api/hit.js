@@ -41,7 +41,7 @@ export default async function handler(req, res) {
   if (!site || !vid) return res.status(400).end();
 
   const ua = String(req.headers["user-agent"] || "");
-  if (/bot|crawl|spider|preview|headless|lighthouse|slurp|facebookexternalhit/i.test(ua)) {
+  if (/bot|crawl|spider|preview|headless|lighthouse|slurp|facebookexternalhit|pingdom|uptime|monitor|gtmetrix|ptst|inspectiontool|vercel-screenshot|screenshot/i.test(ua)) {
     return res.status(204).end();
   }
 

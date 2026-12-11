@@ -24,7 +24,18 @@
       if (navigator.sendBeacon) navigator.sendBeacon(api, new Blob([body], { type: "text/plain" }));
       else fetch(api, { method: "POST", body: body, keepalive: true, headers: { "Content-Type": "text/plain" } });
     };
-    send("view");
-    setInterval(function () { if (document.visibilityState === "visible") send("beat"); }, 60000);
+    // Count a visit only once a person actually does something: moves the mouse, scrolls,
+    // taps or types. Uptime checkers and preview bots load the page and never do, so they
+    // never show up (they were appearing as Ashburn, US, every few hours).
+    var counted = false;
+    var events = ["pointermove", "pointerdown", "scroll", "touchstart", "keydown", "wheel"];
+    var human = function () {
+      if (counted) return;
+      counted = true;
+      events.forEach(function (e) { removeEventListener(e, human, true); });
+      send("view");
+      setInterval(function () { if (document.visibilityState === "visible") send("beat"); }, 60000);
+    };
+    events.forEach(function (e) { addEventListener(e, human, { capture: true, passive: true }); });
   } catch (e) {}
 })();

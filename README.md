@@ -10,7 +10,7 @@ A tiny, free visit counter for all my sites. It pings my phone whenever a real p
   ```html
   <script defer src="https://abhi-radar.vercel.app/r.js" data-site="koiportfolio"></script>
   ```
-- `r.js` gives each browser a random ID (no cookies, no IP stored). It sends one hit per page view, plus a heartbeat every minute while the tab is open, which powers "online now". Bots, headless browsers and localhost are skipped.
+- `r.js` gives each browser a random ID (no cookies, no IP stored). It sends one hit per page view, plus a heartbeat every minute while the tab is open, which powers "online now". A visit only counts once the person moves the mouse, scrolls, taps or types, so uptime checkers and link-preview bots (which load the page and leave) aren't counted. Known bot user agents, headless browsers and localhost are skipped too.
 - `api/hit.js` stores the counts in Upstash Redis and sends a ping the first time each person visits a site that day. Every ping says whether it's a new visitor or someone coming back, plus the city, device, referrer, page and the number of people today. There's a cap of 200 pings a day.
 - `api/stats.js` and `public/index.html` make up the private dashboard: online now, today / 7 / 30 day counts, a sparkline per site, top referrers and countries, and the latest visits.
 
